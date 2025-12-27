@@ -570,7 +570,6 @@ export default class HyperliquidExchange implements IExchange {
 			case "userNonFundingLedgerUpdates":
 			case "userTwapSliceFills":
 			case "userTwapHistory": {
-				// User-specific channels - extract user from the data if available
 				const userData = data as { user?: T.Address };
 				return userData.user ? `${channel}:${userData.user}` : channel;
 			}
