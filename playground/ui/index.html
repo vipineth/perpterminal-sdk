@@ -1,0 +1,91 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>SDK Playground</title>
+    <style>
+        body { font-family: system-ui; padding: 20px; background: #f4f4f4; }
+        .container { max-width: 800px; margin: 0 auto; background: white; padding: 20px; border-radius: 8px; box-shadow: 0 2px 5px rgba(0,0,0,0.1); }
+        h1 { margin-top: 0; }
+        .controls { display: flex; gap: 10px; margin-bottom: 20px; }
+        select, input, button { padding: 8px; font-size: 14px; }
+        pre { background: #eee; padding: 15px; border-radius: 5px; overflow-x: auto; max-height: 500px; }
+        .hidden { display: none; }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>SDK Playground</h1>
+        
+        <div class="controls">
+            <select id="exchangeSelect">
+                <option value="hyperliquid">Hyperliquid</option>
+                <option value="lighter">Lighter.xyz</option>
+            </select>
+            <button id="btnLoadMarkets">Load Markets</button>
+        </div>
+
+        <div class="controls hidden" id="marketControls">
+            <select id="marketSelect">
+                <option value="">Select Market...</option>
+            </select>
+            <button id="btnFetchBook">Fetch OrderBook</button>
+        </div>
+
+        <div id="outputArea">
+            <h3>Output</h3>
+            <pre id="output">Select an exchange and load markets to begin.</pre>
+        </div>
+    </div>
+
+    <script>
+        const exchangeSelect = document.getElementById('exchangeSelect');
+        const btnLoadMarkets = document.getElementById('btnLoadMarkets');
+        const marketControls = document.getElementById('marketControls');
+        const marketSelect = document.getElementById('marketSelect');
+        const btnFetchBook = document.getElementById('btnFetchBook');
+        const output = document.getElementById('output');
+
+        function log(data) {
+            output.textContent = JSON.stringify(data, null, 2);
+        }
+
+        btnLoadMarkets.onclick = async () => {
+            const ex = exchangeSelect.value;
+            output.textContent = 'Loading markets...';
+            try {
+                const res = await fetch(`/api/markets?exchange=${ex}`);
+                const markets = await res.json();
+                
+                marketSelect.innerHTML = '<option value="">Select Market...</option>';
+                markets.sort((a,b) => a.symbol.localeCompare(b.symbol)).forEach(m => {
+                    const opt = document.createElement('option');
+                    opt.value = m.symbol;
+                    opt.textContent = m.symbol; // + ` (ID: ${m.id})`;
+                    marketSelect.appendChild(opt);
+                });
+                
+                marketControls.classList.remove('hidden');
+                log(markets.slice(0, 10)); // Show fully loaded markets in log, limit to 10
+            } catch (e) {
+                log({ error: e.message });
+            }
+        };
+
+        btnFetchBook.onclick = async () => {
+             const ex = exchangeSelect.value;
+             const sym = marketSelect.value;
+             if (!sym) return;
+
+             output.textContent = 'Fetching OrderBook...';
+             try {
+                const res = await fetch(`/api/orderbook?exchange=${ex}&symbol=${sym}`);
+                const book = await res.json();
+                log(book);
+             } catch (e) {
+                log({ error: e.message });
+             }
+        };
+    </script>
+</body>
+</html>

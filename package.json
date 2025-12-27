@@ -1,0 +1,17 @@
+{
+  "name": "perp-sdk",
+  "module": "index.ts",
+  "type": "module",
+  "devDependencies": {
+    "@types/bun": "latest"
+  },
+  "scripts": {
+    "playground": "bun run playground/server.ts"
+  },
+  "peerDependencies": {
+    "typescript": "^5"
+  },
+  "dependencies": {
+    "valibot": "^1.2.0"
+  }
+}
