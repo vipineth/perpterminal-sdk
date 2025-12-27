@@ -507,18 +507,18 @@ export default class HyperliquidExchange implements IExchange {
 
 			console.log(`[Hyperliquid] Loaded ${this.markets.size} markets.`);
 
-			this.socket = new ReconnectingWebSocket({ url: this.wsUrl });
+			this.socket = new ReconnectingWebSocket(this.wsUrl);
 			this.subsManager = new SubscriptionManager(this.socket);
 
-			this.socket.on("message", (msg: unknown) => {
-				const wsMsg = msg as T.WsMessage;
+			this.socket.addEventListener("message", (event) => {
+				const msgEvent = event as MessageEvent;
+				const wsMsg = JSON.parse(msgEvent.data as string) as T.WsMessage;
 				if (wsMsg?.channel) {
 					const topic = this.getTopic(wsMsg.channel, wsMsg.data);
 					if (topic) this.subsManager?.handleMessage(topic, wsMsg.data);
 				}
 			});
-
-			this.socket.connect();
+			// this.socket.connect(); // Auto-connects
 		} catch (e) {
 			console.error("Failed to connect/fetch meta for Hyperliquid:", e);
 			throw e;

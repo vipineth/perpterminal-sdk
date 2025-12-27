@@ -1,185 +1,7 @@
-import { EventEmitter } from "node:events";
-
-export type WebSocketConfig = {
-	url: string;
-	pingInterval?: number; // Default 30000ms
-	maxRetries?: number; // Default 5
-	debug?: boolean;
-};
-
-export class ReconnectingWebSocket extends EventEmitter {
-	private ws: WebSocket | null = null;
-	private url: string;
-	private pingIntervalMs: number;
-	private maxRetries: number;
-	private debug: boolean;
-
-	private retryCount = 0;
-	private isClosedExplicitly = false;
-	private pingTimer: ReturnType<typeof setInterval> | null = null;
-	private reconnectTimer: ReturnType<typeof setTimeout> | null = null;
-
-	// Buffer for messages sent while connecting
-	private messageQueue: string[] = [];
-
-	constructor(config: WebSocketConfig) {
-		super();
-		this.url = config.url;
-		this.pingIntervalMs = config.pingInterval || 30000;
-		this.maxRetries = config.maxRetries || 10;
-		this.debug = config.debug || false;
-	}
-
-	public connect() {
-		if (this.ws?.readyState === WebSocket.OPEN) return;
-
-		this.isClosedExplicitly = false;
-
-		try {
-			this.log(`Connecting to ${this.url}...`);
-			this.ws = new WebSocket(this.url);
-
-			this.ws.onopen = this.handleOpen.bind(this);
-			this.ws.onmessage = this.handleMessage.bind(this);
-			this.ws.onclose = this.handleClose.bind(this);
-			this.ws.onerror = this.handleError.bind(this);
-		} catch (error) {
-			this.handleError(error as Event);
-		}
-	}
-
-	public send(data: unknown) {
-		const payload = typeof data === "string" ? data : JSON.stringify(data);
-
-		if (this.ws?.readyState === WebSocket.OPEN) {
-			this.ws.send(payload);
-		} else {
-			this.log("Buffering message, socket not ready.");
-			this.messageQueue.push(payload);
-		}
-	}
-
-	public close() {
-		this.isClosedExplicitly = true;
-		this.stopHeartbeat();
-		if (this.reconnectTimer) clearTimeout(this.reconnectTimer);
-		if (this.ws) {
-			this.ws.close();
-		}
-	}
-
-	private handleOpen() {
-		this.log("Connected.");
-		this.retryCount = 0;
-		this.startHeartbeat();
-		this.emit("open");
-		this.flushQueue();
-	}
-
-	private handleMessage(event: MessageEvent) {
-		let data: unknown = event.data;
-		try {
-			if (typeof event.data === "string") {
-				// Try parsing, but if it fails, fallback to string
-				// Some exchanges send plain strings like "pong"
-				try {
-					data = JSON.parse(event.data);
-				} catch {
-					data = event.data;
-				}
-			}
-		} catch (e) {
-			this.log("Error parsing message", e);
-		}
-		this.emit("message", data);
-	}
-
-	private handleClose(event: CloseEvent) {
-		this.log(`Disconnected (Code: ${event.code})`);
-		this.stopHeartbeat();
-		this.emit("close");
-
-		if (!this.isClosedExplicitly) {
-			this.attemptReconnect();
-		}
-	}
-
-	private handleError(error: Event) {
-		this.log("Socket Error:", error);
-		this.emit("error", error);
-		// Error will usually trigger close, so we wait for handleClose to reconnect
-	}
-
-	private attemptReconnect() {
-		if (this.retryCount >= this.maxRetries) {
-			this.log("Max retries reached. Giving up.");
-			this.emit("maxReconnects");
-			return;
-		}
-
-		const delay = Math.min(1000 * 2 ** this.retryCount, 30000); // Exponential backoff max 30s
-		this.log(
-			`Reconnecting in ${delay}ms... (Attempt ${this.retryCount + 1}/${this.maxRetries})`,
-		);
-
-		this.reconnectTimer = setTimeout(() => {
-			this.retryCount++;
-			this.connect();
-		}, delay);
-	}
-
-	private startHeartbeat() {
-		this.stopHeartbeat();
-		this.pingTimer = setInterval(() => {
-			if (this.ws?.readyState === WebSocket.OPEN) {
-				// Default 'ping' frame or application level ping?
-				// Most raw WS implementations allow sending a specific ping frame, but browser API does not.
-				// We will rely on application-level ping if needed, or just let the connection stay open.
-				// However, user Requirement said "manage heartbeats".
-				// Hyperliquid requires {"method": "ping"}. Lighter checks headers or similar.
-				// We will emit 'ping' event so the consumer (Adapter) can send the specific payload.
-				this.emit("ping");
-			}
-		}, this.pingIntervalMs);
-	}
-
-	private stopHeartbeat() {
-		if (this.pingTimer) {
-			clearInterval(this.pingTimer);
-			this.pingTimer = null;
-		}
-	}
-
-	private flushQueue() {
-		if (this.messageQueue.length > 0) {
-			this.log(`Flushing ${this.messageQueue.length} buffered messages.`);
-			while (
-				this.messageQueue.length > 0 &&
-				this.ws?.readyState === WebSocket.OPEN
-			) {
-				const msg = this.messageQueue.shift();
-				if (msg) this.ws.send(msg);
-			}
-		}
-	}
-
-	private log(msg: string, ...args: unknown[]) {
-		if (this.debug) {
-			console.log(`[WS:${this.url}] ${msg}`, ...args);
-		}
-	}
-}
-
-// ============================================================
-// Rate Limits (based on Hyperliquid limits)
-// ============================================================
+import ReconnectingWebSocket from "reconnecting-websocket";
 
 const MAX_SUBSCRIPTIONS = 1000;
 const MAX_UNIQUE_USER_SUBSCRIPTIONS = 10;
-
-// ============================================================
-// Subscription State
-// ============================================================
 
 interface SubscriptionState {
 	payload: unknown;
@@ -188,19 +10,11 @@ interface SubscriptionState {
 	isResubscribing: boolean;
 }
 
-/**
- * Subscription control object for managing lifecycle.
- */
 export interface Subscription {
-	/** Unsubscribe and cleanup */
 	unsubscribe(): Promise<void>;
-	/** AbortSignal that fires if subscription fails to restore after reconnection */
 	failureSignal: AbortSignal;
 }
 
-/**
- * Error thrown when subscription limits are exceeded.
- */
 export class SubscriptionLimitError extends Error {
 	constructor(message: string) {
 		super(message);
@@ -218,15 +32,22 @@ export class SubscriptionLimitError extends Error {
 export class SubscriptionManager {
 	private subscriptions = new Map<string, SubscriptionState>();
 	private resubscribeOnReconnect: boolean;
+	private handleMaxReconnectsBound: () => void;
 
 	constructor(
 		private ws: ReconnectingWebSocket,
 		options: { resubscribeOnReconnect?: boolean } = {},
 	) {
 		this.resubscribeOnReconnect = options.resubscribeOnReconnect ?? true;
-		this.ws.on("open", this.handleReconnect.bind(this));
-		this.ws.on("close", this.handleClose.bind(this));
-		this.ws.on("maxReconnects", this.handleMaxReconnects.bind(this));
+		this.ws.addEventListener("open", this.handleReconnect.bind(this));
+
+		this.handleMaxReconnectsBound = this.handleMaxReconnects.bind(this);
+
+		// 'terminate' is a custom event from ReconnectingWebSocket
+		this.ws.addEventListener(
+			"terminate" as unknown as "close",
+			this.handleMaxReconnectsBound,
+		);
 	}
 
 	/**
@@ -288,7 +109,9 @@ export class SubscriptionManager {
 
 		// Send subscription request if new
 		if (isNew) {
-			this.ws.send(payload);
+			const data =
+				typeof payload === "string" ? payload : JSON.stringify(payload);
+			this.ws.send(data);
 		}
 
 		return {
@@ -364,7 +187,11 @@ export class SubscriptionManager {
 			this.subscriptions.forEach((sub, topic) => {
 				sub.isResubscribing = true;
 				try {
-					this.ws.send(sub.payload);
+					const data =
+						typeof sub.payload === "string"
+							? sub.payload
+							: JSON.stringify(sub.payload);
+					this.ws.send(data);
 					sub.isResubscribing = false;
 				} catch (err) {
 					console.error(
@@ -375,11 +202,6 @@ export class SubscriptionManager {
 				}
 			});
 		}
-	}
-
-	private handleClose(): void {
-		// Mark all subscriptions as potentially stale
-		// The failure signal is NOT triggered on close, only on failed resubscription
 	}
 
 	private handleMaxReconnects(): void {
@@ -411,3 +233,5 @@ export class SubscriptionManager {
 		return users.size;
 	}
 }
+
+export { ReconnectingWebSocket };

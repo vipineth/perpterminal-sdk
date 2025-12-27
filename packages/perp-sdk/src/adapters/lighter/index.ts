@@ -734,15 +734,17 @@ export default class LighterExchange implements IExchange {
 
 			console.log(`[Lighter] Loaded ${this.markets.size} markets.`);
 
-			this.socket = new ReconnectingWebSocket({ url: this.wsUrl });
+			this.socket = new ReconnectingWebSocket(this.wsUrl);
 			this.subsManager = new SubscriptionManager(this.socket);
 
-			this.socket.on("message", (rawMsg: unknown) => {
+			this.socket.addEventListener("message", (event) => {
+				const msgEvent = event as MessageEvent;
+				const rawMsg = JSON.parse(msgEvent.data as string);
 				const msg = rawMsg as T.WsMessage;
 				if (!msg || !("type" in msg)) return;
 
 				if (msg.type === "ping") {
-					this.socket?.send({ type: "pong" });
+					this.socket?.send(JSON.stringify({ type: "pong" }));
 					return;
 				}
 
@@ -771,8 +773,7 @@ export default class LighterExchange implements IExchange {
 					this.subsManager?.handleMessage(`account:${accountIndex}`, msg);
 				}
 			});
-
-			this.socket.connect();
+			// this.socket.connect(); // Auto-connects
 		} catch (e) {
 			console.error("Failed to connect/fetch meta for Lighter:", e);
 			throw e;
