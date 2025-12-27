@@ -6,6 +6,7 @@ import type {
 	UnifiedTicker,
 	WithRaw,
 } from "@/core/types";
+import * as C from "./constants";
 import type * as T from "./types";
 
 export default class HyperliquidExchange implements IExchange {
@@ -26,16 +27,11 @@ export default class HyperliquidExchange implements IExchange {
 			testnet?: boolean;
 		} = {},
 	) {
-		const baseUrl = config.testnet
-			? "https://api.hyperliquid-testnet.xyz"
-			: "https://api.hyperliquid.xyz";
-		this.infoUrl = config.httpUrl || `${baseUrl}/info`;
-		this.exchangeUrl = `${baseUrl}/exchange`;
+		const baseUrl = config.testnet ? C.TESTNET_HTTP_URL : C.MAINNET_HTTP_URL;
+		this.infoUrl = config.httpUrl || `${baseUrl}${C.INFO_ENDPOINT}`;
+		this.exchangeUrl = `${baseUrl}${C.EXCHANGE_ENDPOINT}`;
 		this.wsUrl =
-			config.wsUrl ||
-			(config.testnet
-				? "wss://api.hyperliquid-testnet.xyz/ws"
-				: "wss://api.hyperliquid.xyz/ws");
+			config.wsUrl || (config.testnet ? C.TESTNET_WS_URL : C.MAINNET_WS_URL);
 	}
 
 	// ============================================================
