@@ -40,6 +40,9 @@ const exchanges = new Map<string, IExchange>();
 const wsClients = new Set<ServerWebSocket<WSData>>();
 let activeSubscriptions: Array<() => void> = [];
 
+// Track all adapters created during code execution for cleanup
+let activeAdapters: IExchange[] = [];
+
 function formatArg(arg: unknown): string {
 	if (arg === null) return "null";
 	if (arg === undefined) return "undefined";
@@ -107,7 +110,14 @@ async function executeCode(code: string): Promise<ExecuteResponse> {
 	const logs: LogEntry[] = [];
 	const startTime = performance.now();
 
-	// Cleanup previous subscriptions
+	// Cleanup previous adapters and subscriptions
+	for (const adapter of activeAdapters) {
+		try {
+			await adapter.disconnect();
+		} catch {}
+	}
+	activeAdapters = [];
+
 	for (const cleanup of activeSubscriptions) {
 		try {
 			cleanup();
@@ -116,6 +126,31 @@ async function executeCode(code: string): Promise<ExecuteResponse> {
 	activeSubscriptions = [];
 
 	const sandboxConsole = createSandboxedConsole(logs);
+
+	// Wrapper classes that track created instances for cleanup
+	class TrackedHyperliquidAdapter extends HyperliquidAdapter {
+		constructor(config?: {
+			httpUrl?: string;
+			wsUrl?: string;
+			testnet?: boolean;
+		}) {
+			super(config);
+			activeAdapters.push(this);
+		}
+	}
+
+	class TrackedLighterAdapter extends LighterAdapter {
+		constructor(config?: { httpUrl?: string; wsUrl?: string }) {
+			super(config);
+			activeAdapters.push(this);
+		}
+	}
+
+	class TrackedDexAggregator extends DexAggregator {
+		constructor() {
+			super();
+		}
+	}
 
 	// Create async function from code
 	const AsyncFunction = Object.getPrototypeOf(async () => {})
@@ -141,9 +176,9 @@ async function executeCode(code: string): Promise<ExecuteResponse> {
 
 	try {
 		const executionPromise = fn(
-			DexAggregator,
-			HyperliquidAdapter,
-			LighterAdapter,
+			TrackedDexAggregator,
+			TrackedHyperliquidAdapter,
+			TrackedLighterAdapter,
 			sandboxConsole,
 		);
 
@@ -329,6 +364,46 @@ const server = serve<WSData>({
 
 		if (pathname === "/api/orderbook" && req.method === "GET") {
 			return handleGetOrderBook(url);
+		}
+
+		// Stop subscriptions
+		if (pathname === "/api/stop" && req.method === "POST") {
+			console.log("[Playground] Stopping all subscriptions and adapters...");
+
+			// Disconnect all user-created adapters
+			for (const adapter of activeAdapters) {
+				try {
+					await adapter.disconnect();
+					console.log(
+						`[Playground] Disconnected tracked adapter ${adapter.id}`,
+					);
+				} catch {}
+			}
+			activeAdapters = [];
+
+			// Cleanup active subscriptions
+			for (const cleanup of activeSubscriptions) {
+				try {
+					cleanup();
+				} catch {}
+			}
+			activeSubscriptions = [];
+
+			// Disconnect and reconnect preloaded exchanges to clear WebSocket subscriptions
+			for (const [id, exchange] of exchanges) {
+				try {
+					await exchange.disconnect();
+					await exchange.connect();
+					console.log(`[Playground] Reconnected ${id}`);
+				} catch (e) {
+					console.error(`[Playground] Failed to reconnect ${id}:`, e);
+				}
+			}
+
+			return Response.json({
+				status: "stopped",
+				message: "Subscriptions cleared",
+			});
 		}
 
 		// Health check
