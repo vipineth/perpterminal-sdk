@@ -1,18 +1,19 @@
 {
-	"name": "perp-sdk",
-	"module": "index.ts",
-	"type": "module",
+	"name": "perp-sdk-monorepo",
+	"private": true,
+	"workspaces": [
+		"packages/*"
+	],
+	"scripts": {
+		"playground": "bun run packages/playground/src/server.ts",
+		"build": "bun run --filter '*' build",
+		"typecheck": "bun run --filter '*' typecheck",
+		"lint": "biome check .",
+		"lint:fix": "biome check --fix ."
+	},
 	"devDependencies": {
 		"@biomejs/biome": "^2.3.10",
-		"@types/bun": "latest"
-	},
-	"scripts": {
-		"playground": "bun run playground/server.ts"
-	},
-	"peerDependencies": {
+		"@types/bun": "latest",
 		"typescript": "^5"
-	},
-	"dependencies": {
-		"valibot": "^1.2.0"
 	}
 }

@@ -1,0 +1,14 @@
+{
+	"name": "@perp-sdk/playground",
+	"version": "0.1.0",
+	"description": "Interactive playground for testing perp-sdk",
+	"type": "module",
+	"scripts": {
+		"dev": "bun run src/server.ts",
+		"start": "bun run src/server.ts",
+		"typecheck": "tsc --noEmit"
+	},
+	"dependencies": {
+		"@perp-sdk/core": "workspace:*"
+	}
+}

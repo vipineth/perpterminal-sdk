@@ -1,37 +1,28 @@
 {
 	"compilerOptions": {
-		// Environment setup & latest features
 		"lib": ["ESNext"],
 		"target": "ESNext",
 		"module": "Preserve",
 		"moduleDetection": "force",
 		"jsx": "react-jsx",
 		"allowJs": true,
-
-		// Bundler mode
 		"moduleResolution": "bundler",
 		"allowImportingTsExtensions": true,
 		"verbatimModuleSyntax": true,
 		"noEmit": true,
-
-		// Best practices
 		"strict": true,
 		"skipLibCheck": true,
 		"noFallthroughCasesInSwitch": true,
 		"noUncheckedIndexedAccess": true,
 		"noImplicitOverride": true,
-
-		// Some stricter flags (disabled by default)
 		"noUnusedLocals": false,
 		"noUnusedParameters": false,
-		"noPropertyAccessFromIndexSignature": false,
-
-		// Path aliases
-		"baseUrl": ".",
-		"paths": {
-			"@/*": ["src/*"]
-		}
+		"noPropertyAccessFromIndexSignature": false
 	},
-	"include": ["src", "test"],
-	"exclude": ["infos", "node_modules", "dist"]
+	"references": [
+		{ "path": "./packages/perp-sdk" },
+		{ "path": "./packages/playground" }
+	],
+	"include": [],
+	"exclude": ["node_modules", "packages"]
 }
