@@ -170,55 +170,153 @@ export class ReconnectingWebSocket extends EventEmitter {
 	}
 }
 
+// ============================================================
+// Rate Limits (based on Hyperliquid limits)
+// ============================================================
+
+const MAX_SUBSCRIPTIONS = 1000;
+const MAX_UNIQUE_USER_SUBSCRIPTIONS = 10;
+
+// ============================================================
+// Subscription State
+// ============================================================
+
+interface SubscriptionState {
+	payload: unknown;
+	callbacks: Map<(data: unknown) => void, () => Promise<void>>;
+	failureController: AbortController;
+	isResubscribing: boolean;
+}
+
 /**
- * Manages WebSocket subscriptions with deduplication and auto-resubscribe.
+ * Subscription control object for managing lifecycle.
+ */
+export interface Subscription {
+	/** Unsubscribe and cleanup */
+	unsubscribe(): Promise<void>;
+	/** AbortSignal that fires if subscription fails to restore after reconnection */
+	failureSignal: AbortSignal;
+}
+
+/**
+ * Error thrown when subscription limits are exceeded.
+ */
+export class SubscriptionLimitError extends Error {
+	constructor(message: string) {
+		super(message);
+		this.name = "SubscriptionLimitError";
+	}
+}
+
+/**
+ * Enhanced subscription manager with:
+ * - Failure signals (AbortController) for detecting failed resubscriptions
+ * - Rate limiting (max subscriptions, max unique users)
+ * - Automatic resubscription on reconnect
+ * - Proper cleanup on unsubscribe
  */
 export class SubscriptionManager {
-	// Topic -> { payload, callbacks }
-	private subscriptions = new Map<
-		string,
-		{ payload: unknown; callbacks: Set<(data: unknown) => void> }
-	>();
+	private subscriptions = new Map<string, SubscriptionState>();
+	private resubscribeOnReconnect: boolean;
 
-	constructor(private ws: ReconnectingWebSocket) {
+	constructor(
+		private ws: ReconnectingWebSocket,
+		options: { resubscribeOnReconnect?: boolean } = {},
+	) {
+		this.resubscribeOnReconnect = options.resubscribeOnReconnect ?? true;
 		this.ws.on("open", this.handleReconnect.bind(this));
+		this.ws.on("close", this.handleClose.bind(this));
+		this.ws.on("maxReconnects", this.handleMaxReconnects.bind(this));
 	}
 
 	/**
-	 * Subscribe to a topic.
+	 * Subscribe to a topic with failure signal support.
 	 * @param topic Unique identifier for the subscription (e.g. "l2Book:BTC")
 	 * @param payload The JSON payload to send to the server
 	 * @param callback The function to call when data arrives
+	 * @returns Subscription control object with unsubscribe and failureSignal
 	 */
 	public subscribe(
 		topic: string,
 		payload: unknown,
 		callback: (data: unknown) => void,
-	) {
+	): Subscription {
+		// Check subscription limits
+		if (this.subscriptions.size >= MAX_SUBSCRIPTIONS) {
+			throw new SubscriptionLimitError(
+				`Cannot subscribe: max subscriptions (${MAX_SUBSCRIPTIONS}) exceeded`,
+			);
+		}
+
+		// Check unique user limits
+		if (
+			this.hasUserParam(payload) &&
+			this.countUniqueUsers() >= MAX_UNIQUE_USER_SUBSCRIPTIONS
+		) {
+			throw new SubscriptionLimitError(
+				`Cannot subscribe: max unique users (${MAX_UNIQUE_USER_SUBSCRIPTIONS}) exceeded`,
+			);
+		}
+
 		let sub = this.subscriptions.get(topic);
 		const isNew = !sub;
 
 		if (!sub) {
-			sub = { payload, callbacks: new Set() };
+			sub = {
+				payload,
+				callbacks: new Map(),
+				failureController: new AbortController(),
+				isResubscribing: false,
+			};
 			this.subscriptions.set(topic, sub);
 		}
 
-		sub.callbacks.add(callback);
+		// Create unsubscribe function for this specific callback
+		const unsubscribe = async (): Promise<void> => {
+			const currentSub = this.subscriptions.get(topic);
+			if (currentSub) {
+				currentSub.callbacks.delete(callback);
+				if (currentSub.callbacks.size === 0) {
+					this.subscriptions.delete(topic);
+					// Send unsubscribe if supported
+					// this.ws.send({ method: "unsubscribe", ... });
+				}
+			}
+		};
 
-		// If it's a new subscription and socket is open, send request
-		// If socket is connecting, ReconnectingWebSocket buffers it? No, we should use send() which buffers.
+		sub.callbacks.set(callback, unsubscribe);
+
+		// Send subscription request if new
 		if (isNew) {
 			this.ws.send(payload);
 		}
+
+		return {
+			unsubscribe,
+			failureSignal: sub.failureController.signal,
+		};
 	}
 
-	public unsubscribe(topic: string, callback: (data: unknown) => void) {
+	/**
+	 * Simple subscribe (backward compatible).
+	 */
+	public subscribeSimple(
+		topic: string,
+		payload: unknown,
+		callback: (data: unknown) => void,
+	): void {
+		this.subscribe(topic, payload, callback);
+	}
+
+	/**
+	 * Unsubscribe a callback from a topic.
+	 */
+	public unsubscribe(topic: string, callback: (data: unknown) => void): void {
 		const sub = this.subscriptions.get(topic);
 		if (sub) {
-			sub.callbacks.delete(callback);
-			if (sub.callbacks.size === 0) {
-				this.subscriptions.delete(topic);
-				// Optional: Send unsubscribe payload if API supports it
+			const unsubFn = sub.callbacks.get(callback);
+			if (unsubFn) {
+				unsubFn();
 			}
 		}
 	}
@@ -228,21 +326,88 @@ export class SubscriptionManager {
 	 * @param topic The topic identifier derived from the incoming message
 	 * @param data The full message data
 	 */
-	public handleMessage(topic: string, data: unknown) {
+	public handleMessage(topic: string, data: unknown): void {
 		const sub = this.subscriptions.get(topic);
 		if (sub) {
-			sub.callbacks.forEach((cb) => cb(data));
+			for (const cb of sub.callbacks.keys()) {
+				cb(data);
+			}
 		}
 	}
 
-	private handleReconnect() {
+	/**
+	 * Get current subscription count.
+	 */
+	public get size(): number {
+		return this.subscriptions.size;
+	}
+
+	/**
+	 * Check if a topic is subscribed.
+	 */
+	public has(topic: string): boolean {
+		return this.subscriptions.has(topic);
+	}
+
+	// ============================================================
+	// Event Handlers
+	// ============================================================
+
+	private handleReconnect(): void {
+		if (!this.resubscribeOnReconnect) return;
+
 		if (this.subscriptions.size > 0) {
 			console.log(
 				`[SubscriptionManager] Resubscribing to ${this.subscriptions.size} topics...`,
 			);
-			this.subscriptions.forEach(({ payload }) => {
-				this.ws.send(payload);
+
+			this.subscriptions.forEach((sub, topic) => {
+				sub.isResubscribing = true;
+				try {
+					this.ws.send(sub.payload);
+					sub.isResubscribing = false;
+				} catch (err) {
+					console.error(
+						`[SubscriptionManager] Failed to resubscribe to ${topic}:`,
+						err,
+					);
+					sub.failureController.abort(err);
+				}
 			});
 		}
+	}
+
+	private handleClose(): void {
+		// Mark all subscriptions as potentially stale
+		// The failure signal is NOT triggered on close, only on failed resubscription
+	}
+
+	private handleMaxReconnects(): void {
+		// All subscriptions failed - trigger all failure signals
+		console.error(
+			"[SubscriptionManager] Max reconnects reached, aborting all subscriptions",
+		);
+		this.subscriptions.forEach((sub) => {
+			sub.failureController.abort(new Error("Connection permanently lost"));
+		});
+	}
+
+	// ============================================================
+	// Rate Limit Helpers
+	// ============================================================
+
+	private hasUserParam(payload: unknown): boolean {
+		return typeof payload === "object" && payload !== null && "user" in payload;
+	}
+
+	private countUniqueUsers(): number {
+		const users = new Set<string>();
+		this.subscriptions.forEach((sub) => {
+			if (this.hasUserParam(sub.payload)) {
+				const user = (sub.payload as { user: string }).user;
+				users.add(user);
+			}
+		});
+		return users.size;
 	}
 }
