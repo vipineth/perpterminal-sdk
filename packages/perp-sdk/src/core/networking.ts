@@ -4,22 +4,22 @@ const MAX_SUBSCRIPTIONS = 1000;
 const MAX_UNIQUE_USER_SUBSCRIPTIONS = 10;
 
 interface SubscriptionState {
-	payload: unknown;
-	callbacks: Map<(data: unknown) => void, () => Promise<void>>;
-	failureController: AbortController;
-	isResubscribing: boolean;
+  payload: unknown;
+  callbacks: Map<(data: unknown) => void, () => Promise<void>>;
+  failureController: AbortController;
+  isResubscribing: boolean;
 }
 
 export interface Subscription {
-	unsubscribe(): Promise<void>;
-	failureSignal: AbortSignal;
+  unsubscribe(): Promise<void>;
+  failureSignal: AbortSignal;
 }
 
 export class SubscriptionLimitError extends Error {
-	constructor(message: string) {
-		super(message);
-		this.name = "SubscriptionLimitError";
-	}
+  constructor(message: string) {
+    super(message);
+    this.name = "SubscriptionLimitError";
+  }
 }
 
 /**
@@ -30,208 +30,208 @@ export class SubscriptionLimitError extends Error {
  * - Proper cleanup on unsubscribe
  */
 export class SubscriptionManager {
-	private subscriptions = new Map<string, SubscriptionState>();
-	private resubscribeOnReconnect: boolean;
-	private handleMaxReconnectsBound: () => void;
+  private subscriptions = new Map<string, SubscriptionState>();
+  private resubscribeOnReconnect: boolean;
+  private handleMaxReconnectsBound: () => void;
 
-	constructor(
-		private ws: ReconnectingWebSocket,
-		options: { resubscribeOnReconnect?: boolean } = {},
-	) {
-		this.resubscribeOnReconnect = options.resubscribeOnReconnect ?? true;
-		this.ws.addEventListener("open", this.handleReconnect.bind(this));
+  constructor(
+    private ws: ReconnectingWebSocket,
+    options: { resubscribeOnReconnect?: boolean } = {},
+  ) {
+    this.resubscribeOnReconnect = options.resubscribeOnReconnect ?? true;
+    this.ws.addEventListener("open", this.handleReconnect.bind(this));
 
-		this.handleMaxReconnectsBound = this.handleMaxReconnects.bind(this);
+    this.handleMaxReconnectsBound = this.handleMaxReconnects.bind(this);
 
-		// 'terminate' is a custom event from ReconnectingWebSocket
-		this.ws.addEventListener(
-			"terminate" as unknown as "close",
-			this.handleMaxReconnectsBound,
-		);
-	}
+    // 'terminate' is a custom event from ReconnectingWebSocket
+    this.ws.addEventListener(
+      "terminate" as unknown as "close",
+      this.handleMaxReconnectsBound,
+    );
+  }
 
-	/**
-	 * Subscribe to a topic with failure signal support.
-	 * @param topic Unique identifier for the subscription (e.g. "l2Book:BTC")
-	 * @param payload The JSON payload to send to the server
-	 * @param callback The function to call when data arrives
-	 * @returns Subscription control object with unsubscribe and failureSignal
-	 */
-	public subscribe(
-		topic: string,
-		payload: unknown,
-		callback: (data: unknown) => void,
-	): Subscription {
-		// Check subscription limits
-		if (this.subscriptions.size >= MAX_SUBSCRIPTIONS) {
-			throw new SubscriptionLimitError(
-				`Cannot subscribe: max subscriptions (${MAX_SUBSCRIPTIONS}) exceeded`,
-			);
-		}
+  /**
+   * Subscribe to a topic with failure signal support.
+   * @param topic Unique identifier for the subscription (e.g. "l2Book:BTC")
+   * @param payload The JSON payload to send to the server
+   * @param callback The function to call when data arrives
+   * @returns Subscription control object with unsubscribe and failureSignal
+   */
+  public subscribe(
+    topic: string,
+    payload: unknown,
+    callback: (data: unknown) => void,
+  ): Subscription {
+    // Check subscription limits
+    if (this.subscriptions.size >= MAX_SUBSCRIPTIONS) {
+      throw new SubscriptionLimitError(
+        `Cannot subscribe: max subscriptions (${MAX_SUBSCRIPTIONS}) exceeded`,
+      );
+    }
 
-		// Check unique user limits
-		if (
-			this.hasUserParam(payload) &&
-			this.countUniqueUsers() >= MAX_UNIQUE_USER_SUBSCRIPTIONS
-		) {
-			throw new SubscriptionLimitError(
-				`Cannot subscribe: max unique users (${MAX_UNIQUE_USER_SUBSCRIPTIONS}) exceeded`,
-			);
-		}
+    // Check unique user limits
+    if (
+      this.hasUserParam(payload) &&
+      this.countUniqueUsers() >= MAX_UNIQUE_USER_SUBSCRIPTIONS
+    ) {
+      throw new SubscriptionLimitError(
+        `Cannot subscribe: max unique users (${MAX_UNIQUE_USER_SUBSCRIPTIONS}) exceeded`,
+      );
+    }
 
-		let sub = this.subscriptions.get(topic);
-		const isNew = !sub;
+    let sub = this.subscriptions.get(topic);
+    const isNew = !sub;
 
-		if (!sub) {
-			sub = {
-				payload,
-				callbacks: new Map(),
-				failureController: new AbortController(),
-				isResubscribing: false,
-			};
-			this.subscriptions.set(topic, sub);
-		}
+    if (!sub) {
+      sub = {
+        payload,
+        callbacks: new Map(),
+        failureController: new AbortController(),
+        isResubscribing: false,
+      };
+      this.subscriptions.set(topic, sub);
+    }
 
-		// Create unsubscribe function for this specific callback
-		const unsubscribe = async (): Promise<void> => {
-			const currentSub = this.subscriptions.get(topic);
-			if (currentSub) {
-				currentSub.callbacks.delete(callback);
-				if (currentSub.callbacks.size === 0) {
-					this.subscriptions.delete(topic);
-					// Send unsubscribe if supported
-					// this.ws.send({ method: "unsubscribe", ... });
-				}
-			}
-		};
+    // Create unsubscribe function for this specific callback
+    const unsubscribe = async (): Promise<void> => {
+      const currentSub = this.subscriptions.get(topic);
+      if (currentSub) {
+        currentSub.callbacks.delete(callback);
+        if (currentSub.callbacks.size === 0) {
+          this.subscriptions.delete(topic);
+          // Send unsubscribe if supported
+          // this.ws.send({ method: "unsubscribe", ... });
+        }
+      }
+    };
 
-		sub.callbacks.set(callback, unsubscribe);
+    sub.callbacks.set(callback, unsubscribe);
 
-		// Send subscription request if new
-		if (isNew) {
-			const data =
-				typeof payload === "string" ? payload : JSON.stringify(payload);
-			this.ws.send(data);
-		}
+    // Send subscription request if new
+    if (isNew) {
+      const data =
+        typeof payload === "string" ? payload : JSON.stringify(payload);
+      this.ws.send(data);
+    }
 
-		return {
-			unsubscribe,
-			failureSignal: sub.failureController.signal,
-		};
-	}
+    return {
+      unsubscribe,
+      failureSignal: sub.failureController.signal,
+    };
+  }
 
-	/**
-	 * Simple subscribe (backward compatible).
-	 */
-	public subscribeSimple(
-		topic: string,
-		payload: unknown,
-		callback: (data: unknown) => void,
-	): void {
-		this.subscribe(topic, payload, callback);
-	}
+  /**
+   * Simple subscribe (backward compatible).
+   */
+  public subscribeSimple(
+    topic: string,
+    payload: unknown,
+    callback: (data: unknown) => void,
+  ): void {
+    this.subscribe(topic, payload, callback);
+  }
 
-	/**
-	 * Unsubscribe a callback from a topic.
-	 */
-	public unsubscribe(topic: string, callback: (data: unknown) => void): void {
-		const sub = this.subscriptions.get(topic);
-		if (sub) {
-			const unsubFn = sub.callbacks.get(callback);
-			if (unsubFn) {
-				unsubFn();
-			}
-		}
-	}
+  /**
+   * Unsubscribe a callback from a topic.
+   */
+  public unsubscribe(topic: string, callback: (data: unknown) => void): void {
+    const sub = this.subscriptions.get(topic);
+    if (sub) {
+      const unsubFn = sub.callbacks.get(callback);
+      if (unsubFn) {
+        unsubFn();
+      }
+    }
+  }
 
-	/**
-	 * Route an incoming message to the correct listeners.
-	 * @param topic The topic identifier derived from the incoming message
-	 * @param data The full message data
-	 */
-	public handleMessage(topic: string, data: unknown): void {
-		const sub = this.subscriptions.get(topic);
-		if (sub) {
-			for (const cb of sub.callbacks.keys()) {
-				cb(data);
-			}
-		}
-	}
+  /**
+   * Route an incoming message to the correct listeners.
+   * @param topic The topic identifier derived from the incoming message
+   * @param data The full message data
+   */
+  public handleMessage(topic: string, data: unknown): void {
+    const sub = this.subscriptions.get(topic);
+    if (sub) {
+      for (const cb of sub.callbacks.keys()) {
+        cb(data);
+      }
+    }
+  }
 
-	/**
-	 * Get current subscription count.
-	 */
-	public get size(): number {
-		return this.subscriptions.size;
-	}
+  /**
+   * Get current subscription count.
+   */
+  public get size(): number {
+    return this.subscriptions.size;
+  }
 
-	/**
-	 * Check if a topic is subscribed.
-	 */
-	public has(topic: string): boolean {
-		return this.subscriptions.has(topic);
-	}
+  /**
+   * Check if a topic is subscribed.
+   */
+  public has(topic: string): boolean {
+    return this.subscriptions.has(topic);
+  }
 
-	// ============================================================
-	// Event Handlers
-	// ============================================================
+  // ============================================================
+  // Event Handlers
+  // ============================================================
 
-	private handleReconnect(): void {
-		if (!this.resubscribeOnReconnect) return;
+  private handleReconnect(): void {
+    if (!this.resubscribeOnReconnect) return;
 
-		if (this.subscriptions.size > 0) {
-			console.log(
-				`[SubscriptionManager] Resubscribing to ${this.subscriptions.size} topics...`,
-			);
+    if (this.subscriptions.size > 0) {
+      console.log(
+        `[SubscriptionManager] Resubscribing to ${this.subscriptions.size} topics...`,
+      );
 
-			this.subscriptions.forEach((sub, topic) => {
-				sub.isResubscribing = true;
-				try {
-					const data =
-						typeof sub.payload === "string"
-							? sub.payload
-							: JSON.stringify(sub.payload);
-					this.ws.send(data);
-					sub.isResubscribing = false;
-				} catch (err) {
-					console.error(
-						`[SubscriptionManager] Failed to resubscribe to ${topic}:`,
-						err,
-					);
-					sub.failureController.abort(err);
-				}
-			});
-		}
-	}
+      this.subscriptions.forEach((sub, topic) => {
+        sub.isResubscribing = true;
+        try {
+          const data =
+            typeof sub.payload === "string"
+              ? sub.payload
+              : JSON.stringify(sub.payload);
+          this.ws.send(data);
+          sub.isResubscribing = false;
+        } catch (err) {
+          console.error(
+            `[SubscriptionManager] Failed to resubscribe to ${topic}:`,
+            err,
+          );
+          sub.failureController.abort(err);
+        }
+      });
+    }
+  }
 
-	private handleMaxReconnects(): void {
-		// All subscriptions failed - trigger all failure signals
-		console.error(
-			"[SubscriptionManager] Max reconnects reached, aborting all subscriptions",
-		);
-		this.subscriptions.forEach((sub) => {
-			sub.failureController.abort(new Error("Connection permanently lost"));
-		});
-	}
+  private handleMaxReconnects(): void {
+    // All subscriptions failed - trigger all failure signals
+    console.error(
+      "[SubscriptionManager] Max reconnects reached, aborting all subscriptions",
+    );
+    this.subscriptions.forEach((sub) => {
+      sub.failureController.abort(new Error("Connection permanently lost"));
+    });
+  }
 
-	// ============================================================
-	// Rate Limit Helpers
-	// ============================================================
+  // ============================================================
+  // Rate Limit Helpers
+  // ============================================================
 
-	private hasUserParam(payload: unknown): boolean {
-		return typeof payload === "object" && payload !== null && "user" in payload;
-	}
+  private hasUserParam(payload: unknown): boolean {
+    return typeof payload === "object" && payload !== null && "user" in payload;
+  }
 
-	private countUniqueUsers(): number {
-		const users = new Set<string>();
-		this.subscriptions.forEach((sub) => {
-			if (this.hasUserParam(sub.payload)) {
-				const user = (sub.payload as { user: string }).user;
-				users.add(user);
-			}
-		});
-		return users.size;
-	}
+  private countUniqueUsers(): number {
+    const users = new Set<string>();
+    this.subscriptions.forEach((sub) => {
+      if (this.hasUserParam(sub.payload)) {
+        const user = (sub.payload as { user: string }).user;
+        users.add(user);
+      }
+    });
+    return users.size;
+  }
 }
 
 export { ReconnectingWebSocket };

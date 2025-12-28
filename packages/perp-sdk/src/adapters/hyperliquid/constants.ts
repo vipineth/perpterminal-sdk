@@ -34,60 +34,60 @@ export const SUBSCRIPTION_WAIT_MS = 5_000;
 
 // Candle Intervals
 export const CANDLE_INTERVALS = [
-	"1m",
-	"3m",
-	"5m",
-	"15m",
-	"30m",
-	"1h",
-	"2h",
-	"4h",
-	"8h",
-	"12h",
-	"1d",
-	"3d",
-	"1w",
-	"1M",
+  "1m",
+  "3m",
+  "5m",
+  "15m",
+  "30m",
+  "1h",
+  "2h",
+  "4h",
+  "8h",
+  "12h",
+  "1d",
+  "3d",
+  "1w",
+  "1M",
 ] as const;
 
 // Order Types
 export const ORDER_TYPES = {
-	LIMIT: "Limit",
-	TRIGGER: "Trigger",
-	STOP_MARKET: "Stop Market",
-	STOP_LIMIT: "Stop Limit",
-	TAKE_PROFIT_MARKET: "Take Profit Market",
-	TAKE_PROFIT_LIMIT: "Take Profit Limit",
+  LIMIT: "Limit",
+  TRIGGER: "Trigger",
+  STOP_MARKET: "Stop Market",
+  STOP_LIMIT: "Stop Limit",
+  TAKE_PROFIT_MARKET: "Take Profit Market",
+  TAKE_PROFIT_LIMIT: "Take Profit Limit",
 } as const;
 
 // Time in Force
 export const TIME_IN_FORCE = {
-	GTC: "Gtc", // Good Till Cancel
-	IOC: "Ioc", // Immediate or Cancel
-	ALO: "Alo", // Add Liquidity Only (Post Only)
+  GTC: "Gtc", // Good Till Cancel
+  IOC: "Ioc", // Immediate or Cancel
+  ALO: "Alo", // Add Liquidity Only (Post Only)
 } as const;
 
 // Order Grouping
 export const ORDER_GROUPING = {
-	NA: "na",
-	NORMAL_TP_SL: "normalTpsl",
-	POSITION_TP_SL: "positionTpsl",
+  NA: "na",
+  NORMAL_TP_SL: "normalTpsl",
+  POSITION_TP_SL: "positionTpsl",
 } as const;
 
 // Order Status
 export const ORDER_STATUS = {
-	OPEN: "open",
-	FILLED: "filled",
-	CANCELED: "canceled",
-	TRIGGERED: "triggered",
-	REJECTED: "rejected",
-	MARGIN_CANCELED: "marginCanceled",
+  OPEN: "open",
+  FILLED: "filled",
+  CANCELED: "canceled",
+  TRIGGERED: "triggered",
+  REJECTED: "rejected",
+  MARGIN_CANCELED: "marginCanceled",
 } as const;
 
 // Position Modes
 export const MARGIN_MODES = {
-	CROSS: "cross",
-	ISOLATED: "isolated",
+  CROSS: "cross",
+  ISOLATED: "isolated",
 } as const;
 
 // Defaults

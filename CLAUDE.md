@@ -83,6 +83,7 @@ await agg.connect();
 ## Code Style
 
 - **Runtime**: Bun (v1.2.16+) - chosen for I/O performance and native WebSocket
-- **Formatter**: Biome with tabs, double quotes for JS/TS
+- **Formatter**: Biome with 2-space indentation, double quotes for JS/TS
 - **Validation**: Valibot for schema validation
 - **Types**: Use `string` for prices/amounts to avoid floating point errors
+- **Comments**: Avoid unnecessary comments. Code should be self-documenting. Only add comments for non-obvious logic or external API quirks.

@@ -545,7 +545,7 @@ type WithRaw<TNormalized, TRaw> = TNormalized & { _raw: TRaw };
         // Initialize Monaco Editor
         require.config({ paths: { vs: 'https://cdnjs.cloudflare.com/ajax/libs/monaco-editor/0.45.0/min/vs' } });
         
-        require(['vs/editor/editor.main'], function () {
+        require(['vs/editor/editor.main'], () => {
             // Configure TypeScript compiler options
             monaco.languages.typescript.typescriptDefaults.setCompilerOptions({
                 target: monaco.languages.typescript.ScriptTarget.ESNext,
@@ -681,7 +681,7 @@ type WithRaw<TNormalized, TRaw> = TNormalized & { _raw: TRaw };
         }
         
         // Toggle JSON collapse/expand
-        window.toggleJson = function(id) {
+        window.toggleJson = (id) => {
             const el = document.getElementById(id);
             const preview = document.getElementById(id + '-preview');
             const toggle = el.previousElementSibling.previousElementSibling;

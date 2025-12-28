@@ -88,35 +88,35 @@ export const CHANGE_TIER_ENDPOINT = `${API_BASE_PATH}/changeAccountTier`;
 
 // Resolutions
 export const RESOLUTIONS = [
-	"1m",
-	"5m",
-	"15m",
-	"30m",
-	"1h",
-	"4h",
-	"12h",
-	"1d",
-	"1w",
+  "1m",
+  "5m",
+  "15m",
+  "30m",
+  "1h",
+  "4h",
+  "12h",
+  "1d",
+  "1w",
 ] as const;
 
 // WebSocket Channels
 export const WS_CHANNELS = {
-	ORDER_BOOK: "order_book",
-	ACCOUNT_ALL: "account_all",
+  ORDER_BOOK: "order_book",
+  ACCOUNT_ALL: "account_all",
 } as const;
 
 // WebSocket Message Types
 export const WS_MESSAGE_TYPES = {
-	CONNECTED: "connected",
-	PING: "ping",
-	PONG: "pong",
-	SUBSCRIBE: "subscribe",
-	UNSUBSCRIBE: "unsubscribe",
-	SUBSCRIBED_ORDER_BOOK: "subscribed/order_book",
-	UPDATE_ORDER_BOOK: "update/order_book",
-	SUBSCRIBED_ACCOUNT: "subscribed/account_all",
-	UPDATE_ACCOUNT: "update/account_all",
-	ERROR: "error",
+  CONNECTED: "connected",
+  PING: "ping",
+  PONG: "pong",
+  SUBSCRIBE: "subscribe",
+  UNSUBSCRIBE: "unsubscribe",
+  SUBSCRIBED_ORDER_BOOK: "subscribed/order_book",
+  UPDATE_ORDER_BOOK: "update/order_book",
+  SUBSCRIBED_ACCOUNT: "subscribed/account_all",
+  UPDATE_ACCOUNT: "update/account_all",
+  ERROR: "error",
 } as const;
 
 // Rate Limits
@@ -136,44 +136,44 @@ export const DEFAULT_SIZE_PRECISION = 4;
 
 // Position Side Constants
 export const POSITION_SIDE = {
-	LONG: "long",
-	SHORT: "short",
+  LONG: "long",
+  SHORT: "short",
 } as const;
 
 // Order Side Constants
 export const ORDER_SIDE = {
-	BUY: "buy",
-	SELL: "sell",
+  BUY: "buy",
+  SELL: "sell",
 } as const;
 
 // Sort Order Constants
 export const SORT_ORDER = {
-	ASC: "asc",
-	DESC: "desc",
+  ASC: "asc",
+  DESC: "desc",
 } as const;
 
 // Market Type Constants
 export const MARKET_TYPE = {
-	PERP: "perp",
-	SPOT: "spot",
-	ALL: "all",
+  PERP: "perp",
+  SPOT: "spot",
+  ALL: "all",
 } as const;
 
 // Export Type Constants
 export const EXPORT_TYPE = {
-	FUNDING: "funding",
-	TRADE: "trade",
+  FUNDING: "funding",
+  TRADE: "trade",
 } as const;
 
 // Deposit Status Constants
 export const DEPOSIT_STATUS = {
-	ALL: "all",
-	PENDING: "pending",
-	CLAIMABLE: "claimable",
+  ALL: "all",
+  PENDING: "pending",
+  CLAIMABLE: "claimable",
 } as const;
 
 // Account Status
 export const ACCOUNT_STATUS = {
-	INACTIVE: 0,
-	ACTIVE: 1,
+  INACTIVE: 0,
+  ACTIVE: 1,
 } as const;
