@@ -145,14 +145,24 @@ await lighter.disconnect();`,
     code: `const lighter = new LighterAdapter();
 await lighter.connect();
 
-const books = await lighter.getOrderBooks();
-console.log("Order Books:", books.order_books.length);
+// Get first available market
+const firstMarket = lighter.markets.values().next().value;
+if (!firstMarket) {
+  console.log("No markets found");
+} else {
+  console.log(\`Fetching orderbook for \${firstMarket.symbol}...\\n\`);
 
-books.order_books.slice(0, 3).forEach((book) => {
-  console.log(\`\\nMarket \${book.market_id}:\`);
-  console.log("  Bids:", book.bids.slice(0, 2));
-  console.log("  Asks:", book.asks.slice(0, 2));
-});
+  const book = await lighter.fetchOrderBook(firstMarket.symbol, 10);
+  console.log("Bids (top 5):");
+  book.bids.slice(0, 5).forEach((b) => {
+    console.log(\`  \${b.price} x \${b.size}\`);
+  });
+
+  console.log("\\nAsks (top 5):");
+  book.asks.slice(0, 5).forEach((a) => {
+    console.log(\`  \${a.price} x \${a.size}\`);
+  });
+}
 
 await lighter.disconnect();`,
   },
@@ -204,46 +214,40 @@ if (!firstMarket) {
     category: "Aggregator",
     code: `const aggregator = new DexAggregator();
 
-aggregator.register("hyperliquid", new HyperliquidAdapter({ testnet: true }));
-aggregator.register("lighter", new LighterAdapter());
+aggregator.register(new HyperliquidAdapter({ testnet: true }));
+aggregator.register(new LighterAdapter());
 
-console.log("Registered exchanges:", aggregator.exchangeIds);
+console.log("Registered exchanges:", Array.from(aggregator.exchanges.keys()));
 
-await aggregator.connectAll();
+await aggregator.connect();
 console.log("\\nAll exchanges connected!");
 
-aggregator.exchangeIds.forEach((id) => {
-  const exchange = aggregator.get(id);
-  console.log(\`  \${id}: \${exchange?.markets.size} markets\`);
+aggregator.exchanges.forEach((exchange, id) => {
+  console.log(\`  \${id}: \${exchange.markets.size} markets\`);
 });
 
-await aggregator.disconnectAll();`,
+const allMarkets = aggregator.getAllMarkets();
+console.log(\`\\nTotal markets across all exchanges: \${allMarkets.length}\`);`,
   },
   {
     id: "aggregator-compare",
     name: "Compare Prices",
     category: "Aggregator",
-    code: `const aggregator = new DexAggregator();
+    code: `const hl = new HyperliquidAdapter({ testnet: true });
+await hl.connect();
 
-aggregator.register("hl-mainnet", new HyperliquidAdapter());
-aggregator.register("hl-testnet", new HyperliquidAdapter({ testnet: true }));
+const mids = await hl.getAllMids();
+console.log("Current mid prices:\\n");
 
-await aggregator.connectAll();
-console.log("Connected to both networks\\n");
+const symbols = ["BTC", "ETH", "SOL", "ARB", "DOGE"];
+symbols.forEach((symbol) => {
+  const price = mids[symbol];
+  if (price) {
+    console.log(\`  \${symbol}: $\${price}\`);
+  }
+});
 
-const mainnet = aggregator.get("hl-mainnet");
-const testnet = aggregator.get("hl-testnet");
-
-const [mainMids, testMids] = await Promise.all([
-  mainnet?.getAllMids(),
-  testnet?.getAllMids(),
-]);
-
-console.log("BTC Prices:");
-console.log("  Mainnet:", mainMids?.["BTC"]);
-console.log("  Testnet:", testMids?.["BTC"]);
-
-await aggregator.disconnectAll();`,
+await hl.disconnect();`,
   },
 ];
 

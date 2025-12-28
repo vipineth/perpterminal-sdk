@@ -211,16 +211,50 @@ export interface PriceLevel {
   size: string;
 }
 
+// OrderBook from /api/v1/orderBooks returns market metadata, NOT bids/asks
 export interface OrderBook {
+  symbol: string;
   market_id: MarketId;
-  bids: PriceLevel[];
-  asks: PriceLevel[];
+  market_type: "perp" | "spot";
+  base_asset_id: number;
+  quote_asset_id: number;
+  status: string;
+  taker_fee: string;
+  maker_fee: string;
+  liquidation_fee?: string;
+  min_base_amount: string;
+  min_quote_amount: string;
+  order_quote_limit: string;
+  supported_size_decimals: number;
+  supported_price_decimals: number;
+  supported_quote_decimals: number;
 }
 
 export interface OrderBooksResponse {
   code: number;
   message?: string;
   order_books: OrderBook[];
+}
+
+// SimpleOrder from /api/v1/orderBookOrders - the actual order book depth
+export interface SimpleOrder {
+  order_index: number;
+  order_id: string;
+  owner_account_index: number;
+  initial_base_amount: string;
+  remaining_base_amount: string;
+  price: string;
+  order_expiry: number;
+}
+
+// OrderBookDepth from /api/v1/orderBookOrders - contains actual bids/asks
+export interface OrderBookDepthResponse {
+  code: number;
+  message?: string;
+  total_asks: number;
+  asks: SimpleOrder[];
+  total_bids: number;
+  bids: SimpleOrder[];
 }
 
 export interface MarketConfig {
@@ -267,16 +301,6 @@ export interface OrderBookDetailsResponse {
   code: number;
   message?: string;
   order_book_details: OrderBookDetail[];
-}
-
-export interface OrderBookOrdersResponse {
-  code: number;
-  message?: string;
-  orders: Array<{
-    price: string;
-    size: string;
-    account_index: AccountIndex;
-  }>;
 }
 
 export interface AssetDetail {

@@ -87,9 +87,9 @@ await exchange.connect();
 
 | Method | Description | Return Type |
 |--------|-------------|-------------|
-| `getOrderBooks()` | Get all order books | `OrderBooksResponse` |
+| `getOrderBooks()` | Get all market metadata | `OrderBooksResponse` |
 | `getOrderBookDetails(marketId?, type?)` | Get market details | `OrderBookDetailsResponse` |
-| `getOrderBookOrders(marketId, side?)` | Get orders in book | `OrderBookOrdersResponse` |
+| `getOrderBookOrders(marketId, limit?)` | Get orderbook depth (bids/asks) | `OrderBookDepthResponse` |
 | `getAssetDetails(assetId?)` | Get asset info | `AssetDetailsResponse` |
 | `getExchangeStats()` | Get exchange statistics | `ExchangeStatsResponse` |
 

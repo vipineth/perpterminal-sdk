@@ -256,11 +256,11 @@ export default class LighterExchange implements IExchange {
 
   async getOrderBookOrders(
     marketId: T.MarketId,
-    side?: T.OrderSide,
-  ): Promise<T.OrderBookOrdersResponse> {
-    return this.get<T.OrderBookOrdersResponse>("/api/v1/orderBookOrders", {
+    limit: number = 100,
+  ): Promise<T.OrderBookDepthResponse> {
+    return this.get<T.OrderBookDepthResponse>("/api/v1/orderBookOrders", {
       market_id: marketId,
-      side,
+      limit,
     });
   }
 
@@ -699,31 +699,24 @@ export default class LighterExchange implements IExchange {
 
   async connect(): Promise<void> {
     try {
-      const result = await this.getOrderBooks();
-
-      result.order_books.forEach((ob) => {
-        // Get additional details for this market
-        const symbol = `MARKET-${ob.market_id}`;
-        this.markets.set(symbol, {
-          id: symbol,
-          symbol,
-          base: symbol.split("-")[0] || "UNK",
-          quote: "USD",
-          exchangeSpecificId: ob.market_id,
-          precision: { price: 2, amount: 4 },
-          raw: ob,
-        });
-        this.marketIdToSymbol.set(ob.market_id, symbol);
+      // Fetch asset details to map asset_id -> symbol
+      const assetDetails = await this.getAssetDetails();
+      const assetMap = new Map<number, string>();
+      assetDetails.assets?.forEach((a) => {
+        assetMap.set(a.asset_id, a.symbol);
       });
 
-      // Get full market details
+      // Get market details with full metadata
       const details = await this.getOrderBookDetails();
       details.order_book_details?.forEach((d) => {
+        const baseSymbol = assetMap.get(d.base_asset_id) || "UNK";
+        const quoteSymbol = assetMap.get(d.quote_asset_id) || "USD";
+
         this.markets.set(d.symbol, {
           id: d.symbol,
           symbol: d.symbol,
-          base: d.symbol.split("-")[0] || "UNK",
-          quote: d.symbol.split("-")[1] || "USD",
+          base: baseSymbol,
+          quote: quoteSymbol,
           exchangeSpecificId: d.market_id,
           precision: {
             price: d.price_decimals,
@@ -797,23 +790,26 @@ export default class LighterExchange implements IExchange {
 
   async fetchOrderBook(
     symbol: string,
-    _depth?: number,
-  ): Promise<WithRaw<UnifiedOrderBook, T.OrderBook>> {
+    depth: number = 100,
+  ): Promise<WithRaw<UnifiedOrderBook, T.OrderBookDepthResponse>> {
     const market = this.markets.get(symbol);
     if (!market) throw new Error(`[Lighter] Unknown symbol: ${symbol}`);
 
     const marketId = market.exchangeSpecificId as number;
-    const result = await this.getOrderBooks();
-    const book = result.order_books.find((b) => b.market_id === marketId);
-
-    if (!book) throw new Error(`[Lighter] OrderBook not found for ${symbol}`);
+    const result = await this.getOrderBookOrders(marketId, depth);
 
     return {
       symbol,
       timestamp: Date.now(),
-      bids: book.bids.map((l) => ({ price: l.price, size: l.size })),
-      asks: book.asks.map((l) => ({ price: l.price, size: l.size })),
-      _raw: book,
+      bids: result.bids.map((o) => ({
+        price: o.price,
+        size: o.remaining_base_amount,
+      })),
+      asks: result.asks.map((o) => ({
+        price: o.price,
+        size: o.remaining_base_amount,
+      })),
+      _raw: result,
     };
   }
 

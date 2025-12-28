@@ -41,6 +41,10 @@ export class RequestError extends SDKError {
 
 export type WithRaw<TNormalized, TRaw> = TNormalized & { _raw: TRaw };
 
+// --- Exchange IDs ---
+
+export type ExchangeId = "hyperliquid" | "lighter";
+
 // --- Unified Schemas ---
 
 export const UnifiedTickerSchema = v.object({
@@ -89,7 +93,7 @@ export interface MarketMetadata {
 // --- Interface ---
 
 export interface IExchange {
-  readonly id: string;
+  readonly id: ExchangeId;
   readonly markets: Map<string, MarketMetadata>;
   readonly isConnected: boolean;
 
