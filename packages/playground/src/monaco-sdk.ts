@@ -57,7 +57,7 @@ function toVirtualPath(absolutePath: string): string {
 }
 
 const GLOBAL_TYPES = `
-declare const SDK: typeof import("@perp-sdk/core");
+declare const PerpSDK: typeof import("@perp-sdk/core");
 
 declare const console: {
   log(...args: unknown[]): void;

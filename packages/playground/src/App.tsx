@@ -1,5 +1,5 @@
 import Editor, { type OnMount } from "@monaco-editor/react";
-import * as SDK from "@perp-sdk/core";
+import * as PerpSDK from "@perp-sdk/core";
 import { type ClassValue, clsx } from "clsx";
 import { Box, Play, Terminal, Trash2 } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -13,6 +13,7 @@ function cn(...inputs: ClassValue[]) {
 type LogType = "log" | "error" | "warn" | "info";
 
 interface LogEntry {
+  id: number;
   type: LogType;
   content: unknown[];
   timestamp: number;
@@ -60,22 +61,21 @@ function Button({
   );
 }
 
-const DEFAULT_CODE = `const { HyperliquidAdapter } = SDK;
+const DEFAULT_CODE = `const { HyperliquidAdapter } = PerpSDK;
 
 async function main() {
-  console.log("Initializing adapter...");
   const hl = new HyperliquidAdapter({ testnet: true });
-
-  console.log("Connecting...");
   await hl.connect();
+  console.log("Connected!");
 
-  console.log("Fetching Metadata...");
   const meta = await hl.getMeta();
-  console.log("Universe Size:", meta.universe.length);
-  console.log("First Asset:", meta.universe[0]);
+  console.log("Assets:", meta.universe.length);
 
-  hl.disconnect();
-  console.log("Disconnected.");
+  await hl.subscribeAllMids((mids) => {
+    console.log(\`BTC: \${mids.mids["BTC"]}, ETH: \${mids.mids["ETH"]}\`);
+  });
+
+  console.log("Subscribed to price stream...");
 }
 
 await main();`;
@@ -85,6 +85,7 @@ function App() {
   const [logs, setLogs] = useState<LogEntry[]>([]);
   const [isRunning, setIsRunning] = useState(false);
   const listRef = useRef<HTMLDivElement>(null);
+  const logIdRef = useRef(0);
 
   useEffect(() => {
     if (listRef.current && logs) {
@@ -96,6 +97,7 @@ function App() {
     setLogs((prev) => [
       ...prev,
       {
+        id: ++logIdRef.current,
         type,
         content: args.map((arg) => {
           if (typeof arg === "object") {
@@ -135,9 +137,9 @@ function App() {
         clear: () => setLogs([]),
       };
 
-      const wrappedCode = `return (async (SDK, console) => { ${code} })(SDK, console);`;
-      const fn = new Function("SDK", "console", wrappedCode);
-      await fn(SDK, safeConsole);
+      const wrappedCode = `return (async (PerpSDK, console) => { ${code} })(PerpSDK, console);`;
+      const fn = new Function("PerpSDK", "console", wrappedCode);
+      await fn(PerpSDK, safeConsole);
       addLog("info", "✔ Execution finished");
     } catch (err: unknown) {
       const message = err instanceof Error ? err.message : String(err);
@@ -221,7 +223,7 @@ function App() {
               )}
               {logs.map((log) => (
                 <div
-                  key={log.timestamp}
+                  key={log.id}
                   className={cn(
                     "flex gap-2 break-all whitespace-pre-wrap",
                     log.type === "error" && "text-red-400",

@@ -5,7 +5,7 @@
     "packages/*"
   ],
   "scripts": {
-    "playground": "bun run packages/playground/src/server.ts",
+    "playground": "bun run --filter @perp-sdk/playground dev",
     "build": "bun run --filter '*' build",
     "typecheck": "bun run --filter '*' typecheck",
     "lint": "biome check .",
