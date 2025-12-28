@@ -2,6 +2,8 @@ import ReconnectingWebSocket from "reconnecting-websocket";
 
 const MAX_SUBSCRIPTIONS = 1000;
 const MAX_UNIQUE_USER_SUBSCRIPTIONS = 10;
+const DEFAULT_HEARTBEAT_INTERVAL = 30000;
+const DEFAULT_HEARTBEAT_TIMEOUT = 60000;
 
 interface SubscriptionState {
   payload: unknown;
@@ -15,6 +17,12 @@ export interface Subscription {
   failureSignal: AbortSignal;
 }
 
+export interface HeartbeatConfig {
+  interval?: number;
+  timeout?: number;
+  sendPing?: () => void;
+}
+
 export class SubscriptionLimitError extends Error {
   constructor(message: string) {
     super(message);
@@ -22,32 +30,78 @@ export class SubscriptionLimitError extends Error {
   }
 }
 
-/**
- * Enhanced subscription manager with:
- * - Failure signals (AbortController) for detecting failed resubscriptions
- * - Rate limiting (max subscriptions, max unique users)
- * - Automatic resubscription on reconnect
- * - Proper cleanup on unsubscribe
- */
+export class HeartbeatTimeoutError extends Error {
+  constructor() {
+    super("WebSocket heartbeat timeout - no response received");
+    this.name = "HeartbeatTimeoutError";
+  }
+}
+
+export interface SubscriptionManagerOptions {
+  resubscribeOnReconnect?: boolean;
+  heartbeat?: HeartbeatConfig;
+}
+
 export class SubscriptionManager {
   private subscriptions = new Map<string, SubscriptionState>();
   private resubscribeOnReconnect: boolean;
   private handleMaxReconnectsBound: () => void;
+  private heartbeatTimer: ReturnType<typeof setInterval> | null = null;
+  private lastPongTime = 0;
+  private heartbeatConfig: HeartbeatConfig | null = null;
 
   constructor(
     private ws: ReconnectingWebSocket,
-    options: { resubscribeOnReconnect?: boolean } = {},
+    options: SubscriptionManagerOptions = {},
   ) {
     this.resubscribeOnReconnect = options.resubscribeOnReconnect ?? true;
+    this.heartbeatConfig = options.heartbeat ?? null;
+
     this.ws.addEventListener("open", this.handleReconnect.bind(this));
-
     this.handleMaxReconnectsBound = this.handleMaxReconnects.bind(this);
-
-    // 'terminate' is a custom event from ReconnectingWebSocket
     this.ws.addEventListener(
       "terminate" as unknown as "close",
       this.handleMaxReconnectsBound,
     );
+
+    if (this.heartbeatConfig) {
+      this.ws.addEventListener("open", () => this.startHeartbeat());
+      this.ws.addEventListener("close", () => this.stopHeartbeat());
+    }
+  }
+
+  public recordPong(): void {
+    this.lastPongTime = Date.now();
+  }
+
+  private startHeartbeat(): void {
+    if (!this.heartbeatConfig) return;
+    this.stopHeartbeat();
+    this.lastPongTime = Date.now();
+
+    const interval =
+      this.heartbeatConfig.interval ?? DEFAULT_HEARTBEAT_INTERVAL;
+    const timeout = this.heartbeatConfig.timeout ?? DEFAULT_HEARTBEAT_TIMEOUT;
+
+    this.heartbeatTimer = setInterval(() => {
+      if (this.heartbeatConfig?.sendPing) {
+        this.heartbeatConfig.sendPing();
+      }
+
+      if (this.lastPongTime > 0 && Date.now() - this.lastPongTime > timeout) {
+        console.error(
+          "[SubscriptionManager] Heartbeat timeout, closing connection",
+        );
+        this.ws.close(4000, "Heartbeat timeout");
+      }
+    }, interval);
+  }
+
+  private stopHeartbeat(): void {
+    if (this.heartbeatTimer) {
+      clearInterval(this.heartbeatTimer);
+      this.heartbeatTimer = null;
+    }
   }
 
   /**

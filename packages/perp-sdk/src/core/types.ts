@@ -1,5 +1,42 @@
 import * as v from "valibot";
 
+// --- Error Types ---
+
+export class SDKError extends Error {
+  public readonly code: string;
+
+  constructor(message: string, code: string, options?: ErrorOptions) {
+    super(message, options);
+    this.code = code;
+    this.name = "SDKError";
+  }
+}
+
+export class ConnectionError extends SDKError {
+  constructor(message: string, options?: ErrorOptions) {
+    super(message, "CONNECTION_ERROR", options);
+    this.name = "ConnectionError";
+  }
+}
+
+export class SubscriptionError extends SDKError {
+  constructor(message: string, options?: ErrorOptions) {
+    super(message, "SUBSCRIPTION_ERROR", options);
+    this.name = "SubscriptionError";
+  }
+}
+
+export class RequestError extends SDKError {
+  constructor(
+    message: string,
+    public readonly status?: number,
+    options?: ErrorOptions,
+  ) {
+    super(message, "REQUEST_ERROR", options);
+    this.name = "RequestError";
+  }
+}
+
 // --- Generic Types ---
 
 export type WithRaw<TNormalized, TRaw> = TNormalized & { _raw: TRaw };
@@ -52,42 +89,26 @@ export interface MarketMetadata {
 // --- Interface ---
 
 export interface IExchange {
-  /** Unique identifier (e.g., 'hyperliquid', 'lighter') */
   readonly id: string;
-
-  /** Dictionary of loaded markets (Symbol -> Metadata) */
   readonly markets: Map<string, MarketMetadata>;
+  readonly isConnected: boolean;
 
-  // --- Lifecycle ---
   connect(): Promise<void>;
   disconnect(): Promise<void>;
 
-  // --- Public Data (Unified) ---
-  // --- Public Data (Unified) ---
   fetchOrderBook(
     symbol: string,
     depth?: number,
   ): Promise<WithRaw<UnifiedOrderBook, unknown>>;
   fetchTicker(symbol: string): Promise<WithRaw<UnifiedTicker, unknown>>;
 
-  // --- Real-time Subscriptions ---
-  /**
-   * Subscribe to ticker updates.
-   * @param symbol Unified Symbol (e.g. "BTC-USD")
-   * @param callback Function called on update
-   */
   subscribeTicker(
     symbol: string,
     callback: (ticker: WithRaw<UnifiedTicker, unknown>) => void,
   ): Promise<void>;
 
-  /**
-   * Subscribe to orderbook updates.
-   */
   subscribeOrderBook(
     symbol: string,
     callback: (book: WithRaw<UnifiedOrderBook, unknown>) => void,
   ): Promise<void>;
-
-  // --- Private Execution (Unified) & Other methods can be added later ---
 }

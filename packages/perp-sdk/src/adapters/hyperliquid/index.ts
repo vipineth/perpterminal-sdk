@@ -12,6 +12,11 @@ import type * as T from "./types";
 export default class HyperliquidExchange implements IExchange {
   readonly id = "hyperliquid";
   readonly markets = new Map<string, MarketMetadata>();
+
+  get isConnected(): boolean {
+    return this.socket?.readyState === 1;
+  }
+
   private socket: ReconnectingWebSocket | null = null;
   private subsManager: SubscriptionManager | null = null;
   private coinToIndex = new Map<string, number>();
