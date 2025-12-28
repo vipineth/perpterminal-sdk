@@ -87,3 +87,37 @@ await agg.connect();
 - **Validation**: Valibot for schema validation
 - **Types**: Use `string` for prices/amounts to avoid floating point errors
 - **Comments**: Avoid unnecessary comments. Code should be self-documenting. Only add comments for non-obvious logic or external API quirks.
+
+## React Best Practices
+
+When writing React code, follow these rules:
+
+1. **Keys**: Never use array index as key in `.map()`. Generate stable unique keys:
+   ```typescript
+   // Bad
+   items.map((item, i) => <div key={i}>...)
+
+   // Good - use unique ID from data
+   items.map((item) => <div key={item.id}>...)
+
+   // Good - pre-generate keys if data lacks IDs
+   const itemsWithKeys = items.map(item => ({ key: generateKey(), value: item }));
+   ```
+
+2. **Null Safety**: Avoid non-null assertions (`!`). Use proper null checks:
+   ```typescript
+   // Bad
+   document.getElementById("root")!
+
+   // Good
+   const root = document.getElementById("root");
+   if (root) { ... }
+   ```
+
+3. **State Management**: Use `useRef` for values that don't trigger re-renders (counters, DOM refs, mutable values)
+
+4. **Memoization**: Use `useCallback` for functions passed as props, `useMemo` for expensive computations
+
+5. **Effect Cleanup**: Always return cleanup functions from `useEffect` when adding event listeners or subscriptions
+
+6. **Component Structure**: Keep components focused and small. Extract reusable logic into custom hooks.

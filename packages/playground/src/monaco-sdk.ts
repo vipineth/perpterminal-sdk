@@ -57,16 +57,18 @@ function toVirtualPath(absolutePath: string): string {
 }
 
 const GLOBAL_TYPES = `
-declare const PerpSDK: typeof import("@perp-sdk/core");
+declare const DexAggregator: typeof import("@perp-sdk/core").DexAggregator;
+declare const HyperliquidAdapter: typeof import("@perp-sdk/core").HyperliquidAdapter;
+declare const LighterAdapter: typeof import("@perp-sdk/core").LighterAdapter;
 
 declare const console: {
-  log(...args: unknown[]): void;
-  error(...args: unknown[]): void;
-  warn(...args: unknown[]): void;
-  info(...args: unknown[]): void;
-  debug(...args: unknown[]): void;
-  dir(obj: unknown): void;
-  table(data: unknown): void;
+  log(...args: any[]): void;
+  error(...args: any[]): void;
+  warn(...args: any[]): void;
+  info(...args: any[]): void;
+  debug(...args: any[]): void;
+  dir(obj: any): void;
+  table(data: any): void;
   time(label?: string): void;
   timeEnd(label?: string): void;
   clear(): void;
@@ -87,7 +89,7 @@ interface RequestInit {
 interface Response {
   ok: boolean;
   status: number;
-  json(): Promise<unknown>;
+  json(): Promise<any>;
   text(): Promise<string>;
 }
 `;

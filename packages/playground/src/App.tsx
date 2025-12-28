@@ -1,10 +1,68 @@
 import Editor, { type OnMount } from "@monaco-editor/react";
 import * as PerpSDK from "@perp-sdk/core";
 import { type ClassValue, clsx } from "clsx";
-import { Box, Play, Terminal, Trash2 } from "lucide-react";
+import {
+  Box,
+  ChevronDown,
+  ChevronRight,
+  Play,
+  Square,
+  Terminal,
+  Trash2,
+} from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { twMerge } from "tailwind-merge";
+import { CATEGORIES, EXAMPLES, type Example } from "./examples";
 import { registerSdkMonacoTypes } from "./monaco-sdk";
+
+interface Disconnectable {
+  disconnect(): Promise<void>;
+}
+
+const activeConnections: Set<Disconnectable> = new Set();
+
+async function disconnectAll(): Promise<number> {
+  const count = activeConnections.size;
+  const promises = Array.from(activeConnections).map(async (conn) => {
+    try {
+      await conn.disconnect();
+    } catch {
+      // Ignore disconnect errors
+    }
+  });
+  await Promise.all(promises);
+  activeConnections.clear();
+  return count;
+}
+
+function createTrackedSDK() {
+  const tracked: Record<string, unknown> = {};
+
+  for (const [key, value] of Object.entries(PerpSDK)) {
+    if (
+      typeof value === "function" &&
+      (key === "HyperliquidAdapter" ||
+        key === "LighterAdapter" ||
+        key === "DexAggregator")
+    ) {
+      tracked[key] = new Proxy(value, {
+        construct(target, args) {
+          const instance = new (
+            target as new (
+              ...a: unknown[]
+            ) => Disconnectable
+          )(...args);
+          activeConnections.add(instance);
+          return instance;
+        },
+      });
+    } else {
+      tracked[key] = value;
+    }
+  }
+
+  return tracked;
+}
 
 function cn(...inputs: ClassValue[]) {
   return twMerge(clsx(inputs));
@@ -12,11 +70,135 @@ function cn(...inputs: ClassValue[]) {
 
 type LogType = "log" | "error" | "warn" | "info";
 
+interface LogItem {
+  key: string;
+  value: unknown;
+}
+
 interface LogEntry {
   id: number;
   type: LogType;
-  content: unknown[];
+  content: LogItem[];
   timestamp: number;
+}
+
+let itemKeyCounter = 0;
+function generateKey(): string {
+  return `item-${++itemKeyCounter}`;
+}
+
+function JsonValue({
+  value,
+  depth = 0,
+  keyPrefix = "root",
+}: {
+  value: unknown;
+  depth?: number;
+  keyPrefix?: string;
+}) {
+  const [isExpanded, setIsExpanded] = useState(depth < 1);
+
+  if (value === null) return <span className="text-gray-500">null</span>;
+  if (value === undefined)
+    return <span className="text-gray-500">undefined</span>;
+
+  if (typeof value === "string") {
+    return <span className="text-green-400">"{value}"</span>;
+  }
+
+  if (typeof value === "number") {
+    return <span className="text-blue-300">{value}</span>;
+  }
+
+  if (typeof value === "boolean") {
+    return <span className="text-yellow-300">{value ? "true" : "false"}</span>;
+  }
+
+  if (Array.isArray(value)) {
+    if (value.length === 0) return <span className="text-gray-400">[]</span>;
+
+    return (
+      <span>
+        <button
+          type="button"
+          onClick={() => setIsExpanded(!isExpanded)}
+          className="inline-flex items-center hover:bg-gray-700 rounded"
+        >
+          {isExpanded ? <ChevronDown size={12} /> : <ChevronRight size={12} />}
+          <span className="text-gray-400">Array({value.length})</span>
+        </button>
+        {isExpanded && (
+          <div className="ml-4 border-l border-gray-700 pl-2">
+            {value.map((item, i) => (
+              // biome-ignore lint/suspicious/noArrayIndexKey: Array indices are the natural keys for JSON arrays
+              <div key={`${keyPrefix}-arr-${i}`} className="flex gap-1">
+                <span className="text-gray-500">{i}:</span>
+                <JsonValue
+                  value={item}
+                  depth={depth + 1}
+                  keyPrefix={`${keyPrefix}-${i}`}
+                />
+              </div>
+            ))}
+          </div>
+        )}
+      </span>
+    );
+  }
+
+  if (typeof value === "object") {
+    const entries = Object.entries(value);
+    if (entries.length === 0)
+      return <span className="text-gray-400">{"{}"}</span>;
+
+    return (
+      <span>
+        <button
+          type="button"
+          onClick={() => setIsExpanded(!isExpanded)}
+          className="inline-flex items-center hover:bg-gray-700 rounded"
+        >
+          {isExpanded ? <ChevronDown size={12} /> : <ChevronRight size={12} />}
+          <span className="text-gray-400">
+            {"{"}...{"}"}
+          </span>
+        </button>
+        {isExpanded && (
+          <div className="ml-4 border-l border-gray-700 pl-2">
+            {entries.map(([key, val]) => (
+              <div key={`${keyPrefix}-obj-${key}`} className="flex gap-1">
+                <span className="text-purple-300">{key}:</span>
+                <JsonValue
+                  value={val}
+                  depth={depth + 1}
+                  keyPrefix={`${keyPrefix}-${key}`}
+                />
+              </div>
+            ))}
+          </div>
+        )}
+      </span>
+    );
+  }
+
+  return <span>{String(value)}</span>;
+}
+
+function LogContent({ content }: { content: LogItem[] }) {
+  return (
+    <span className="flex-1 border-l-2 pl-2 border-transparent hover:border-gray-700">
+      {content.map((item, i) => (
+        <span key={item.key}>
+          {i > 0 && " "}
+          {typeof item.value === "object" && item.value !== null ? (
+            <JsonValue value={item.value} keyPrefix={item.key} />
+          ) : (
+            String(item.value)
+          )}
+        </span>
+      ))}
+    </span>
+  );
 }
 
 const variants = {
@@ -61,31 +243,53 @@ function Button({
   );
 }
 
-const DEFAULT_CODE = `const { HyperliquidAdapter } = PerpSDK;
-
-async function main() {
-  const hl = new HyperliquidAdapter({ testnet: true });
-  await hl.connect();
-  console.log("Connected!");
-
-  const meta = await hl.getMeta();
-  console.log("Assets:", meta.universe.length);
-
-  await hl.subscribeAllMids((mids) => {
-    console.log(\`BTC: \${mids.mids["BTC"]}, ETH: \${mids.mids["ETH"]}\`);
-  });
-
-  console.log("Subscribed to price stream...");
-}
-
-await main();`;
+const DEFAULT_CODE = EXAMPLES[0]?.code ?? "";
 
 function App() {
   const [code, setCode] = useState(DEFAULT_CODE);
   const [logs, setLogs] = useState<LogEntry[]>([]);
   const [isRunning, setIsRunning] = useState(false);
+  const [selectedExample, setSelectedExample] = useState(EXAMPLES[0]?.id || "");
+  const [isDropdownOpen, setIsDropdownOpen] = useState(false);
   const listRef = useRef<HTMLDivElement>(null);
   const logIdRef = useRef(0);
+  const dropdownRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    const handleClickOutside = (event: MouseEvent) => {
+      if (
+        dropdownRef.current &&
+        !dropdownRef.current.contains(event.target as Node)
+      ) {
+        setIsDropdownOpen(false);
+      }
+    };
+    document.addEventListener("mousedown", handleClickOutside);
+    return () => document.removeEventListener("mousedown", handleClickOutside);
+  }, []);
+
+  const handleExampleSelect = async (example: Example) => {
+    const count = await disconnectAll();
+    if (count > 0) {
+      addLog("info", `⏹ Disconnected ${count} connection(s)`);
+    }
+    setSelectedExample(example.id);
+    setCode(example.code);
+    setIsDropdownOpen(false);
+    setIsRunning(false);
+  };
+
+  const handleStop = async () => {
+    const count = await disconnectAll();
+    if (count > 0) {
+      addLog("info", `⏹ Stopped and disconnected ${count} connection(s)`);
+    } else {
+      addLog("info", "⏹ Stopped (no active connections)");
+    }
+    setIsRunning(false);
+  };
+
+  const currentExample = EXAMPLES.find((e) => e.id === selectedExample);
 
   useEffect(() => {
     if (listRef.current && logs) {
@@ -99,16 +303,7 @@ function App() {
       {
         id: ++logIdRef.current,
         type,
-        content: args.map((arg) => {
-          if (typeof arg === "object") {
-            try {
-              return JSON.stringify(arg, null, 2);
-            } catch {
-              return String(arg);
-            }
-          }
-          return String(arg);
-        }),
+        content: args.map((value) => ({ key: generateKey(), value })),
         timestamp: Date.now(),
       },
     ]);
@@ -137,9 +332,11 @@ function App() {
         clear: () => setLogs([]),
       };
 
-      const wrappedCode = `return (async (PerpSDK, console) => { ${code} })(PerpSDK, console);`;
-      const fn = new Function("PerpSDK", "console", wrappedCode);
-      await fn(PerpSDK, safeConsole);
+      const trackedSDK = createTrackedSDK();
+      const sdkExports = Object.keys(trackedSDK);
+      const wrappedCode = `return (async (${sdkExports.join(", ")}, console) => { ${code} })(${sdkExports.map((k) => `SDK["${k}"]`).join(", ")}, console);`;
+      const fn = new Function("SDK", "console", wrappedCode);
+      await fn(trackedSDK, safeConsole);
       addLog("info", "✔ Execution finished");
     } catch (err: unknown) {
       const message = err instanceof Error ? err.message : String(err);
@@ -163,7 +360,53 @@ function App() {
           <div className="flex items-center gap-4">
             <span className="font-semibold text-gray-200">Playground.ts</span>
             <div className="h-4 w-px bg-gray-700" />
-            <span className="text-xs text-gray-500">SDK v0.1.0</span>
+            <div className="relative" ref={dropdownRef}>
+              <button
+                type="button"
+                onClick={() => setIsDropdownOpen(!isDropdownOpen)}
+                className="flex items-center gap-2 px-3 py-1.5 text-sm bg-gray-700 hover:bg-gray-600 rounded-md transition-colors"
+              >
+                <span className="text-gray-400">
+                  {currentExample?.category}:
+                </span>
+                <span className="text-gray-200">{currentExample?.name}</span>
+                <ChevronDown
+                  size={14}
+                  className={cn(
+                    "text-gray-400 transition-transform",
+                    isDropdownOpen && "rotate-180",
+                  )}
+                />
+              </button>
+              {isDropdownOpen && (
+                <div className="absolute top-full left-0 mt-1 w-64 bg-[#2d2d2d] border border-gray-700 rounded-md shadow-xl z-50 max-h-80 overflow-auto">
+                  {CATEGORIES.map((category) => (
+                    <div key={category}>
+                      <div className="px-3 py-2 text-xs font-semibold text-gray-500 uppercase tracking-wider bg-[#252526]">
+                        {category}
+                      </div>
+                      {EXAMPLES.filter((e) => e.category === category).map(
+                        (example) => (
+                          <button
+                            key={example.id}
+                            type="button"
+                            onClick={() => handleExampleSelect(example)}
+                            className={cn(
+                              "w-full text-left px-3 py-2 text-sm hover:bg-gray-700 transition-colors",
+                              selectedExample === example.id
+                                ? "text-blue-400 bg-blue-600/10"
+                                : "text-gray-300",
+                            )}
+                          >
+                            {example.name}
+                          </button>
+                        ),
+                      )}
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
           </div>
           <div className="flex items-center gap-2">
             <Button
@@ -173,14 +416,17 @@ function App() {
             >
               <Trash2 size={16} />
             </Button>
-            <Button
-              onClick={runCode}
-              disabled={isRunning}
-              className={isRunning ? "opacity-75 cursor-wait" : ""}
-            >
-              <Play size={16} className={isRunning ? "animate-pulse" : ""} />
-              {isRunning ? "Running..." : "Run"}
-            </Button>
+            {isRunning ? (
+              <Button onClick={handleStop} variant="danger" title="Stop">
+                <Square size={14} />
+                Stop
+              </Button>
+            ) : (
+              <Button onClick={runCode} title="Run">
+                <Play size={16} />
+                Run
+              </Button>
+            )}
           </div>
         </div>
 
@@ -225,7 +471,7 @@ function App() {
                 <div
                   key={log.id}
                   className={cn(
-                    "flex gap-2 break-all whitespace-pre-wrap",
+                    "flex gap-2 break-all",
                     log.type === "error" && "text-red-400",
                     log.type === "warn" && "text-yellow-400",
                     log.type === "info" && "text-blue-400",
@@ -235,9 +481,7 @@ function App() {
                   <span className="opacity-50 select-none shrink-0 w-[50px] text-[10px] pt-1">
                     {new Date(log.timestamp).toLocaleTimeString().split(" ")[0]}
                   </span>
-                  <span className="flex-1 border-l-2 pl-2 border-transparent hover:border-gray-700">
-                    {log.content.join(" ")}
-                  </span>
+                  <LogContent content={log.content} />
                 </div>
               ))}
             </div>
