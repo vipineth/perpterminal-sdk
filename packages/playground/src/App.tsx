@@ -3,6 +3,7 @@ import * as SDK from "@perp-sdk/core";
 import { type ClassValue, clsx } from "clsx";
 import { Box, Play, Terminal, Trash2 } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { registerSdkMonacoTypes } from "./monaco-sdk";
 import { twMerge } from "tailwind-merge";
 
 // --- Utils ---
@@ -121,57 +122,7 @@ function App() {
 	}, []);
 
 	const handleEditorDidMount: OnMount = (_editor, monaco) => {
-		// Enable top-level await and other modern features
-		monaco.languages.typescript.typescriptDefaults.setCompilerOptions({
-			target: monaco.languages.typescript.ScriptTarget.ESNext,
-			module: monaco.languages.typescript.ModuleKind.ESNext,
-			allowNonTsExtensions: true,
-			lib: ["esnext", "dom"], // Standard libs
-			moduleDetection: 3, // Force module detection
-		});
-
-		monaco.languages.typescript.typescriptDefaults.addExtraLib(
-			`
-			// Type Definitions for SDK
-
-			interface MarketMetadata {
-				id: string | number;
-				symbol: string;
-				base: string;
-				quote: string;
-				exchangeSpecificId: string | number;
-				precision: { price: number; amount: number };
-				limits?: { minSize?: number; minCost?: number; maxLeverage?: number; tickSize?: number; stepSize?: number };
-				raw?: unknown;
-			}
-
-			interface UnifiedOrderBook {
-				symbol: string;
-				timestamp: number;
-				bids: { price: string; size: string }[];
-				asks: { price: string; size: string }[];
-			}
-
-			interface HyperliquidAdapter {
-				markets: Map<string, MarketMetadata>;
-				
-				connect(): Promise<void>;
-				disconnect(): Promise<void>;
-				
-				getMeta(): Promise<{ universe: any[] }>;
-				
-				fetchOrderBook(symbol: string): Promise<UnifiedOrderBook & { _raw: any }>;
-			}
-
-			declare const SDK: {
-				HyperliquidAdapter: new (config?: { testnet?: boolean }) => HyperliquidAdapter;
-				// Add other adapters if needed
-			};
-
-			declare const console: Console;
-			`,
-			"ts:filename/globals.d.ts",
-		);
+		registerSdkMonacoTypes(monaco);
 	};
 
 	const runCode = async () => {
@@ -256,6 +207,7 @@ function App() {
 							height="100%"
 							defaultLanguage="typescript"
 							theme="vs-dark"
+							path="file:///playground.ts"
 							value={code}
 							onChange={(val) => setCode(val || "")}
 							onMount={handleEditorDidMount}

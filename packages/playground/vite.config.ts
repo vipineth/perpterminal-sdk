@@ -12,6 +12,11 @@ export default defineConfig({
 			"@": path.resolve(__dirname, "../perp-sdk/src"),
 		},
 	},
+	server: {
+		fs: {
+			allow: [path.resolve(__dirname, "../..")],
+		},
+	},
 	// Optimize deps to ensure sdk is handled correctly if needed
 	optimizeDeps: {
 		include: ["@perp-sdk/core"],
